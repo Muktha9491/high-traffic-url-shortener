@@ -2,6 +2,8 @@ package com.design.urlshortener.service;
 
 import java.time.LocalDateTime;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import com.design.urlshortener.cache.UrlCacheService;
@@ -23,6 +25,10 @@ public class ShortUrlService {
 	private final UrlCacheService cacheService;
 	
 	private final UrlHashMappingRepository hashRepository;
+	
+	private static final Logger log =
+	        LoggerFactory.getLogger(ShortUrlService.class);
+
 
 	
 	public ShortUrlService(shorturlrepository urlrepository,UrlCacheService cacheService,UrlHashMappingRepository hashRepository)
@@ -34,7 +40,7 @@ public class ShortUrlService {
 	
 	
 	@Transactional
-	public ShortUrl createShortUrl(String OriginalUrl,LocalDateTime expiresAt)
+	public ShortUrl createShortUrl(String OriginalUrl, LocalDateTime expiresAt)
 	{
 		
 		String urlHash = HashUtil.sha256(OriginalUrl);
@@ -47,13 +53,15 @@ public class ShortUrlService {
 		
 		ShortUrl shorturl=new ShortUrl();
 		shorturl.setOriginalURL(OriginalUrl);	
-		
-		if(expiresAt==null)
-		{
-			expiresAt = LocalDateTime.now().plusDays(30);
-		}
-		
+
+		if(expiresAt!=null)
 		shorturl.setExpiresAt(expiresAt);
+		
+		else
+		{
+			shorturl.setExpiresAt(LocalDateTime.now().plusDays(60));
+			
+		}
 		
 		ShortUrl saved=urlrepository.save(shorturl);
 		saved.setShortCode(Base62Encoder.encode(saved.getId()));
@@ -76,10 +84,15 @@ public class ShortUrlService {
 	public String getOriginalUrl(String shorturl)
 	{
 		
-	    String cachedUrl = cacheService.get(shorturl);
-	    if (cachedUrl != null) {
-	        return cachedUrl;
-	    }
+		 try {
+		        String cachedUrl = cacheService.get(shorturl);
+		        if (cachedUrl != null) {
+		            return cachedUrl;
+		        }
+		    } catch (Exception e) {
+		        // Redis is down or unreachable — log and continue
+		        log.warn("Redis unavailable, falling back to DB for shortUrl={}", shorturl);
+		    }
 	    
 	    
 		ShortUrl shortUrl = urlrepository.findByShortCode(shorturl)
@@ -97,7 +110,11 @@ public class ShortUrlService {
             }
         
         
-        cacheService.put(shorturl, shortUrl.getOriginalURL());
+        try {
+            cacheService.put(shorturl, shortUrl.getOriginalURL());
+        } catch (Exception e) {
+            log.warn("Redis unavailable, skipping cache put for shortUrl={}", shorturl);
+        }
         
         return shortUrl.getOriginalURL();
 	}

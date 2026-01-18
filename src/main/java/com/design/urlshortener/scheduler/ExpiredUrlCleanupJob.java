@@ -5,6 +5,7 @@ package com.design.urlshortener.scheduler;
 
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.design.urlshortener.repository.shorturlrepository;
 
@@ -19,6 +20,7 @@ public class ExpiredUrlCleanupJob {
         this.repository = repository;
     }
 
+    @Transactional
     @Scheduled(fixedDelay = 3600000) // every 1 hour
     public void cleanupExpiredUrls() {
         repository.deleteExpired(LocalDateTime.now());
